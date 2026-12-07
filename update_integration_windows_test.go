@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestPublishedUpdate(t *testing.T) {
@@ -19,13 +20,17 @@ func TestPublishedUpdate(t *testing.T) {
 	defer func() { testReleaseTag = "" }()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	r, err := lookupRelease(ctx)
+	token := os.Getenv("FOUNDRY_RELEASE_TEST_TOKEN")
+	if token == "" {
+		t.Fatal("falta la credencial de lectura para CI")
+	}
+	r, err := lookupRelease(ctx, token)
 	if err != nil { t.Fatal(err) }
 	if ok, err := newer(r.Tag); !ok || err != nil { t.Fatalf("versión %s: %v", r.Tag,err) }
 	dir := t.TempDir()
 	target := filepath.Join(dir,"Gestor-Prueba-Inicial.exe")
 	if err := os.WriteFile(target,[]byte("copia inicial"),0600); err != nil { t.Fatal(err) }
-	path, err := stageRelease(ctx,r,target)
+	path, err := stageRelease(ctx,r,target,token)
 	if err != nil { t.Fatal(err) }
 
 	parent := exec.Command("cmd.exe","/c","exit","0")
@@ -41,4 +46,19 @@ func TestPublishedUpdate(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	want,err := os.ReadFile(path)
 	if err != nil || !bytes.Equal(got,want) { t.Fatal("El ejecutable de destino no coincide con la release") }
+}
+
+func TestUpdateCredentialRoundTrip(t *testing.T) {
+	githubAppClientID = "test-"+strconv.FormatInt(time.Now().UnixNano(), 10)
+	t.Cleanup(func() {
+		credentialDLL.NewProc("CredDeleteW").Call(uintptr(unsafe.Pointer(credentialTarget())), updateCredentialType, 0)
+		githubAppClientID = ""
+	})
+	if err := writeUpdateCredential("credencial-ficticia"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readUpdateCredential()
+	if err != nil || got != "credencial-ficticia" {
+		t.Fatalf("lectura de la credencial de prueba: %v", err)
+	}
 }
