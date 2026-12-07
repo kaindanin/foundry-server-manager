@@ -19,9 +19,11 @@ const (
 	idStop
 	idRename
 	idAlias
+	idUpdate
 )
 
 type manager struct {
+	updateBtn uintptr
 	hwnd, where, global, list, refreshBtn, rootBtn, detail, startBtn, stopBtn, renameBtn, alias, terminal, termLabel uintptr
 	title, subtitle, listTitle, infoTitle, fileLabel, displayName, statusLine, footer                                uintptr
 	scans                                                                                                            chan scan
@@ -92,7 +94,8 @@ func (m *manager) init() {
 	m.statusLine = m.control("STATIC", "", 0, 0x4080, 0)
 	m.list = m.control("LISTBOX", "", idList, 0x200000|0x10000|0x100|0x40|0x10|1, 0)
 	send.Call(m.list, 0x1a0, 0, 48)
-	m.refreshBtn = m.control("BUTTON", "Actualizar", idRefresh, 0x10000|0xb, 0)
+	m.updateBtn = m.control("BUTTON", "Buscar actualización", idUpdate, 0x10000|0xb, 0)
+	m.refreshBtn = m.control("BUTTON", "Reescanear", idRefresh, 0x10000|0xb, 0)
 	m.rootBtn = m.control("BUTTON", "Cambiar carpeta…", idRoot, 0x10000|0xb, 0)
 	m.detail = m.control("STATIC", "", 0, 0x8080, 0)
 	m.startBtn = m.control("BUTTON", "Iniciar", idStart, 0x10000|0xb, 0)
@@ -153,7 +156,8 @@ func (m *manager) layout() {
 	place(m.renameBtn, x+right-108, y+186, 92, 32)
 	place(m.termLabel, pad, termY-25, ww-44, 20)
 	place(m.terminal, pad, termY, ww-44, hh-termY-36)
-	place(m.footer, pad, hh-26, ww-44, 18)
+	place(m.footer, pad, hh-26, ww-208, 18)
+	place(m.updateBtn, ww-174, hh-32, 152, 28)
 	u("InvalidateRect").Call(m.hwnd, 0, 1)
 }
 func (m *manager) current() *instance {
@@ -369,6 +373,9 @@ func (m *manager) command(id, notification int) {
 		return
 	}
 	switch id {
+	case idUpdate:
+		m.openUpdates()
+		return
 	case idRefresh:
 		m.refresh()
 		return
@@ -551,4 +558,22 @@ func (m *manager) exit() {
 	}
 	u("KillTimer").Call(m.hwnd, 1)
 	u("DestroyWindow").Call(m.hwnd)
+}
+
+func (m *manager) openUpdates() {
+	if len(m.runs) != 0 {
+		message(m.hwnd, "Detén los servidores del gestor antes de actualizar.", 0x40)
+		return
+	}
+	const prompt = "Tu versión es 2.1. ¿Abrir GitHub Releases para comprobar si hay una versión más reciente?\n\n" +
+		"Usa una cuenta con acceso al repositorio. Si decides actualizar, detén también los servidores iniciados fuera del gestor, sal desde la bandeja y extrae el ZIP en una carpeta nueva. Tus mundos y preferencias se conservan."
+	if message(m.hwnd, prompt, 0x124) != 6 {
+		return
+	}
+	const releases = "https://github.com/kaindanin/foundry-server-manager/releases"
+	result, _, _ := shell.NewProc("ShellExecuteW").Call(m.hwnd,
+		uintptr(unsafe.Pointer(wide("open"))), uintptr(unsafe.Pointer(wide(releases))), 0, 0, 1)
+	if int32(result) <= 32 {
+		message(m.hwnd, "No se pudo abrir el navegador. Abre esta dirección manualmente:\n"+releases, 0x10)
+	}
 }
