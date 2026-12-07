@@ -16,7 +16,10 @@ func TestPublishedUpdate(t *testing.T) {
 	if os.Getenv("FOUNDRY_RELEASE_TEST") != "1" {
 		t.Skip("requiere la prerelease privada de prueba")
 	}
-	testReleaseTag = "v2.1.901"
+	testReleaseTag = os.Getenv("FOUNDRY_RELEASE_TEST_TAG")
+	if testReleaseTag == "" {
+		testReleaseTag = "v2.1.901"
+	}
 	defer func() { testReleaseTag = "" }()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
