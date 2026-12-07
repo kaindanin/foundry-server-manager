@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,25 +59,57 @@ func newer(tag string) (bool,error) {
 	return false,nil
 }
 
-func github(ctx context.Context, args ...string) *exec.Cmd {
-	gh := filepath.Join(os.Getenv("ProgramFiles"), "GitHub CLI", "gh.exe")
-	cmd := exec.CommandContext(ctx, gh, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow:true}
-	return cmd
+var releaseHTTP = &http.Client{
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" || len(via) >= 5 {
+			return fmt.Errorf("Redirección de GitHub no válida")
+		}
+		req.Header.Del("Authorization")
+		return nil
+	},
 }
 
-func lookupRelease(ctx context.Context) (releaseInfo,error) {
+func github(ctx context.Context, token, path, accept string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/"+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", accept)
+	resp, err := releaseHTTP.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("No se pudo conectar con GitHub")
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, releaseHTTPError(resp.StatusCode)
+	}
+	return resp, nil
+}
+
+type releaseHTTPError int
+
+func (e releaseHTTPError) Error() string {
+	return fmt.Sprintf("GitHub devolvió HTTP %d. Comprueba el acceso de lectura y que la release exista.", int(e))
+}
+
+func lookupRelease(ctx context.Context, token string) (releaseInfo,error) {
 	var r releaseInfo
 	path := "repos/"+updateRepo+"/releases/"
-	if testReleaseTag == "" { path += "latest" } else { path += "tags/"+testReleaseTag }
-	out, err := github(ctx,"api","--hostname","github.com",path).Output()
-	if err != nil { return r, fmt.Errorf("No se pudo consultar la release. Comprueba GitHub CLI, el acceso de lectura al repositorio y si existe la release. %w",err) }
-	if err := json.Unmarshal(out,&r); err != nil { return r,err }
+	if testReleaseTag == "" { path += "latest" } else { path += "tags/"+url.PathEscape(testReleaseTag) }
+	resp, err := github(ctx, token, path, "application/vnd.github+json")
+	if err != nil {
+		return r, err
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&r); err != nil {
+		return r, err
+	}
 	if r.Draft || (testReleaseTag == "" && r.Prerelease) || (testReleaseTag != "" && (!r.Prerelease || r.Tag != testReleaseTag)) { return r,fmt.Errorf("Release fuera del canal seleccionado") }
 	return r,nil
 }
 
-func stageRelease(ctx context.Context, r releaseInfo, destination string) (string,error) {
+func stageRelease(ctx context.Context, r releaseInfo, destination, token string) (string,error) {
 	for _, a := range r.Assets {
 		if a.Name != assetName { continue }
 		if a.ID <= 0 || a.Size <= 0 || a.Size > 100<<20 || !strings.HasPrefix(a.Digest,"sha256:") || len(a.Digest)!=71 { return "",fmt.Errorf("El ejecutable publicado carece de tamaño o SHA-256 válido") }
@@ -87,9 +121,11 @@ func stageRelease(ctx context.Context, r releaseInfo, destination string) (strin
 		f, err := os.OpenFile(path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0700)
 		if err != nil { return "",err }
 		hash := sha256.New()
-		cmd := github(ctx,"api","--hostname","github.com","-H","Accept: application/octet-stream",fmt.Sprintf("repos/%s/releases/assets/%d",updateRepo,a.ID))
-		cmd.Stdout = io.MultiWriter(f,hash)
-		err = cmd.Run()
+		resp, err := github(ctx, token, fmt.Sprintf("repos/%s/releases/assets/%d", updateRepo, a.ID), "application/octet-stream")
+		if err == nil {
+			_, err = io.Copy(io.MultiWriter(f, hash), io.LimitReader(resp.Body, a.Size+1))
+			resp.Body.Close()
+		}
 		closeErr := f.Close()
 		if err != nil { return "",err }
 		if closeErr != nil { return "",closeErr }
@@ -136,9 +172,26 @@ func init() {
 
 func (m *manager) openUpdates() {
 	if len(m.runs)!=0 { message(m.hwnd,"Detén primero los servidores gestionados.",0x40); return }
+	if m.updateAuth != nil {
+		message(m.hwnd, "Completa la autorización en el navegador.", 0x40)
+		return
+	}
+	token, err := readUpdateCredential()
+	if err != nil {
+		message(m.hwnd, err.Error(), 0x10)
+		return
+	}
+	if token == "" {
+		m.authorizeUpdates()
+		return
+	}
 	ctx,cancel := context.WithTimeout(context.Background(),20*time.Second)
-	r,err := lookupRelease(ctx)
+	r,err := lookupRelease(ctx, token)
 	cancel()
+	if err == releaseHTTPError(http.StatusUnauthorized) {
+		m.authorizeUpdates()
+		return
+	}
 	if err!=nil { message(m.hwnd,err.Error(),0x10); return }
 	available,err := newer(r.Tag)
 	if err!=nil { message(m.hwnd,err.Error(),0x10); return }
@@ -149,7 +202,7 @@ func (m *manager) openUpdates() {
 	if err!=nil { message(m.hwnd,err.Error(),0x10); return }
 	download,stop := context.WithTimeout(context.Background(),2*time.Minute)
 	defer stop()
-	path,err := stageRelease(download,r,target)
+	path,err := stageRelease(download,r,target,token)
 	if err==nil {
 		cmd:=exec.Command(path,"--finish-update",target,strconv.Itoa(os.Getpid()))
 		err=cmd.Start()
