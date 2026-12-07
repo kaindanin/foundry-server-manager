@@ -23,6 +23,7 @@ const (
 )
 
 type manager struct {
+	updateAuth chan error
 	updateBtn uintptr
 	hwnd, where, global, list, refreshBtn, rootBtn, detail, startBtn, stopBtn, renameBtn, alias, terminal, termLabel uintptr
 	title, subtitle, listTitle, infoTitle, fileLabel, displayName, statusLine, footer                                uintptr
@@ -328,6 +329,16 @@ func (m *manager) displayLog(r *run) {
 	}
 }
 func (m *manager) tick() {
+	select {
+	case err := <-m.updateAuth:
+		m.updateAuth = nil
+		if err != nil {
+			message(m.hwnd, err.Error(), 0x10)
+		} else {
+			message(m.hwnd, "GitHub autorizado. Pulsa Buscar actualización para continuar.", 0x40)
+		}
+	default:
+	}
 	select {
 	case result := <-m.scans:
 		m.applyScan(result)
