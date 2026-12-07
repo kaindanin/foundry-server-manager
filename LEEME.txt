@@ -1,0 +1,27 @@
+GESTOR DE SERVIDORES FOUNDRY 2.1 — Windows x64
+
+1. Sal de la versión anterior desde la bandeja con «Salir del gestor».
+   Si 2.0 aún tiene un servidor activo, pulsa Detener. Si falla Ctrl+C,
+   espera 12 segundos y pulsa Detener otra vez para ofrecer el cierre
+   forzado. Confírmalo solo cuando no haya jugadores ni trabajo sin guardar.
+2. Extrae este ZIP aparte y abre Gestor-Foundry.exe. No hay instalación.
+   Busca archivos .bat en todos los niveles de C:\Foundry\servers.
+3. En C:\Foundry\servers\Jugador\D&D5e\App\inicio.bat el nombre es D&D5e.
+   Se muestra la ruta junto a cada instancia para distinguir las que
+   tienen el mismo nombre. Nunca se ofrece renombrar la carpeta raíz.
+4. Si renombraras D&D5e a Otra campaña, el arranque quedaría en
+   Jugador\Otra campaña\App\inicio.bat. El BAT conserva su nombre y
+   contenido. El gestor no corrige accesos directos, rutas absolutas
+   del BAT o configuraciones que apunten al nombre anterior.
+   Renombra con la instancia apagada, también si se inició por fuera.
+5. Iniciar ejecuta el BAT en su carpeta, sin asignar una consola aparte.
+   Si el propio BAT abre una ventana explícitamente (por ejemplo START
+   sin /B), esa ventana la solicita el BAT. La salida normal sale abajo.
+6. Detener pide confirmación y fuerza de inmediato el cierre de los
+   procesos de esa instancia. No envía Ctrl+C y no espera 12 segundos.
+   Puede perder cambios sin guardar. Solo controla lo que el gestor inició.
+
+La X oculta la ventana y deja un solo icono junto al reloj. Clic para
+volver; clic derecho para salir cuando todos estén detenidos.
+Preferencias: %APPDATA%\FoundryManager\perfil.json. El ejecutable es
+portátil, compilado para Windows x64, sin firma y con código fuente incluido.
