@@ -1,8 +1,10 @@
 # Prueba de actualización en Windows
 
-La prueba usa la prerelease privada `v2.1.901`. GitHub Actions compila dos ejecutables de la rama. Antes de probar, comprueba que la ejecución de «Prueba de actualización portátil» terminó correctamente y que la prerelease incluye ambos archivos.
+La prueba automatizada usa la prerelease privada `v2.1.901`. Para probar el botón con la autorización en el navegador, compila dos ejecutables nuevos una vez registrado el identificador público. Publica el destino como una prerelease separada y fija esa misma etiqueta en ambas compilaciones mediante `-X main.testReleaseTag=ETIQUETA`.
 
-El gestor usa GitHub CLI desde `%ProgramFiles%\GitHub CLI\gh.exe`. La cuenta autenticada en github.com debe poder leer las releases y sus archivos en este repositorio. Comprueba el acceso con `gh api repos/kaindanin/foundry-server-manager/releases/tags/v2.1.901 --jq .tag_name`. Configura el acceso únicamente en el equipo autorizado. Nunca guardes un token en el repositorio o junto al ejecutable.
+El gestor consulta GitHub por HTTPS. Para publicar una copia que pueda conectarse desde Windows, el propietario debe registrar una GitHub App privada, habilitar el flujo de dispositivo y elegir **Contents → Read-only**. Instala la GitHub App únicamente en `kaindanin/foundry-server-manager`. GitHub añade el permiso de lectura de metadatos. No hacen falta permisos de escritura, webhook, clave privada ni secreto de cliente. Incluye únicamente su identificador público al compilar mediante `-X main.githubAppClientID=ID_PUBLICO`.
+
+Al pulsar **Buscar actualización** por primera vez, el gestor muestra un código y abre GitHub en el navegador. Tras autorizar el acceso, guarda el token en el Administrador de credenciales de Windows, dentro del perfil del usuario. Si GitHub revoca el token o este caduca, el gestor pide autorización de nuevo. La rama todavía está pendiente del registro autorizado y de una compilación con ese identificador. Los ejecutables ya publicados en 2.1.901 corresponden al flujo anterior y se usan únicamente como destino de la prueba automatizada con HTTPS.
 
 1. Con el permiso del dueño del equipo, descarga **Gestor-Prueba-Inicial.exe** en una carpeta nueva con permiso de escritura. Cierra el gestor habitual desde la bandeja con sus servidores detenidos. La aplicación admite una sola instancia.
 2. Abre la copia inicial. Pulsa **Buscar actualización**. Cancela la oferta y comprueba que sigue indicando 2.1.
