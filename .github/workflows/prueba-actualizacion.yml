@@ -1,0 +1,29 @@
+name: Prueba de actualización portátil
+on:
+  push:
+    branches: [feature/actualizaciones-releases]
+    paths: ['.github/workflows/prueba-actualizacion.yml']
+permissions:
+  contents: write
+jobs:
+  prueba:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+      - name: Probar y compilar las dos versiones aisladas
+        shell: pwsh
+        run: |
+          go test ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -ldflags '-H=windowsgui -X main.buildVersion=2.1 -X main.testReleaseTag=v2.1.901' -o Gestor-Prueba-Inicial.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -ldflags '-H=windowsgui -X main.buildVersion=2.1.901 -X main.testReleaseTag=v2.1.901' -o Gestor-Foundry.exe .
+      - name: Publicar prerelease privada
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.1.901 Gestor-Prueba-Inicial.exe Gestor-Foundry.exe --target $env:GITHUB_SHA --prerelease --latest=false --title 'Prueba aislada del actualizador' --notes 'En una carpeta de prueba abre Gestor-Prueba-Inicial.exe. El botón ofrece la versión 2.1.901 y reemplaza únicamente esa copia. Sal antes del gestor habitual para evitar el bloqueo de instancia única.'
