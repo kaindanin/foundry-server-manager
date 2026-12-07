@@ -85,7 +85,7 @@ func (m *manager) control(cls, caption string, id int, style, ex uintptr) uintpt
 }
 func (m *manager) init() {
 	m.title = m.control("STATIC", "Foundry", 0, 0x80, 0)
-	m.subtitle = m.control("STATIC", "GESTOR DE SERVIDORES  /  2.1", 0, 0x80, 0)
+	m.subtitle = m.control("STATIC", "GESTOR DE SERVIDORES  /  "+buildVersion, 0, 0x80, 0)
 	m.where = m.control("STATIC", "", 0, 0x4080, 0)
 	m.global = m.control("STATIC", "", 0, 0x4080, 0)
 	m.listTitle = m.control("STATIC", "INSTANCIAS", 0, 0, 0)
@@ -558,22 +558,4 @@ func (m *manager) exit() {
 	}
 	u("KillTimer").Call(m.hwnd, 1)
 	u("DestroyWindow").Call(m.hwnd)
-}
-
-func (m *manager) openUpdates() {
-	if len(m.runs) != 0 {
-		message(m.hwnd, "Detén los servidores del gestor antes de actualizar.", 0x40)
-		return
-	}
-	const prompt = "Tu versión es 2.1. ¿Abrir GitHub Releases para comprobar si hay una versión más reciente?\n\n" +
-		"Usa una cuenta con acceso al repositorio. Si decides actualizar, detén también los servidores iniciados fuera del gestor, sal desde la bandeja y extrae el ZIP en una carpeta nueva. Tus mundos y preferencias se conservan."
-	if message(m.hwnd, prompt, 0x124) != 6 {
-		return
-	}
-	const releases = "https://github.com/kaindanin/foundry-server-manager/releases"
-	result, _, _ := shell.NewProc("ShellExecuteW").Call(m.hwnd,
-		uintptr(unsafe.Pointer(wide("open"))), uintptr(unsafe.Pointer(wide(releases))), 0, 0, 1)
-	if int32(result) <= 32 {
-		message(m.hwnd, "No se pudo abrir el navegador. Abre esta dirección manualmente:\n"+releases, 0x10)
-	}
 }
