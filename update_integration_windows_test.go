@@ -5,8 +5,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"syscall"
-	"unsafe"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -35,6 +33,10 @@ func TestPublishedUpdate(t *testing.T) {
 	pid := parent.Process.Pid
 	if err := parent.Wait(); err != nil { t.Fatal(err) }
 	if err := exec.CommandContext(ctx,path,"--finish-update",target,strconv.Itoa(pid)).Run(); err != nil { t.Fatal(err) }
+	cleanup := exec.Command("powershell.exe","-NoProfile","-NonInteractive","-Command",
+		"Get-Process | Where-Object { $_.Path -eq $env:FOUNDRY_TEST_EXE } | ForEach-Object { $_.Kill(); $_.WaitForExit() }")
+	cleanup.Env = append(os.Environ(),"FOUNDRY_TEST_EXE="+target)
+	if err := cleanup.Run(); err != nil { t.Fatal(err) }
 	got, err := os.ReadFile(target)
 	if err != nil { t.Fatal(err) }
 	want,err := os.ReadFile(path)
