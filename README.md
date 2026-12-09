@@ -9,7 +9,13 @@ Aplicación portátil para Windows x64 que localiza lanzadores `.bat` en la carp
 - El botón **Detener** pide confirmación y fuerza el cierre del árbol de procesos iniciado por el gestor. Puede perder cambios sin guardar.
 - La X manda el gestor a la bandeja. El menú del icono permite salir cuando no quedan instancias en ejecución.
 
-Consulta [LEEME.txt](LEEME.txt) para los detalles de la versión 2.1.
+## Descargar y actualizar
+
+Descarga **Gestor-Foundry.exe** de la [última versión estable](https://github.com/kaindanin/foundry-server-manager/releases/latest). Cierra la versión anterior desde la bandeja, con los servidores detenidos, antes de sustituir el ejecutable. El programa conserva el perfil y no instala nada.
+
+Si vienes de la prueba 2.1.902 o del ZIP de prueba del arranque automático, haz esta descarga manual una vez: esas copias buscan una versión de prueba fija. Desde la 2.2.0, **Buscar actualización** consulta las versiones públicas estables, sin código, inicio de sesión ni GitHub CLI. El gestor solo ofrece versiones posteriores y comprueba el tamaño y el SHA-256 antes de reemplazar el ejecutable.
+
+Consulta [LEEME.txt](LEEME.txt) para más detalles.
 
 ## Desarrollo
 
@@ -20,7 +26,7 @@ go test -count=1 ./...
 go build -trimpath -ldflags "-H windowsgui -s -w" -o Gestor-Foundry.exe .
 ```
 
-Ejecuta estos comandos en Windows x64. La versión 2.1 se ha compilado para Windows; falta confirmar con el usuario el cierre y la ausencia de terminal adicional en su máquina. Si un BAT lanza otra ventana explícitamente, el gestor no impide que se abra.
+Ejecuta estos comandos en Windows x64. Si un BAT lanza otra ventana explícitamente, el gestor no impide que se abra.
 
 ## Arranque automático por servidor
 

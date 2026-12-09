@@ -1,0 +1,23 @@
+name: Comprobar gestor en Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Probar y compilar
+        shell: pwsh
+        run: |
+          go test -count=1 -timeout 2m ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -trimpath -ldflags '-H=windowsgui -s -w' -o Gestor-Foundry.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

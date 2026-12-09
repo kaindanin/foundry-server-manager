@@ -1,10 +1,10 @@
-GESTOR DE SERVIDORES FOUNDRY 2.1 — Windows x64
+GESTOR DE SERVIDORES FOUNDRY 2.2 — Windows x64
 
 1. Sal de la versión anterior desde la bandeja con «Salir del gestor».
-   Si 2.0 aún tiene un servidor activo, pulsa Detener. Si falla Ctrl+C,
-   espera 12 segundos y pulsa Detener otra vez para ofrecer el cierre
-   forzado. Confírmalo solo cuando no haya jugadores ni trabajo sin guardar.
-2. Extrae este ZIP aparte y abre Gestor-Foundry.exe. No hay instalación.
+   Detén los servidores y avisa a los jugadores antes de cerrarlos.
+2. Descarga Gestor-Foundry.exe de la release estable y ábrelo. No hay
+   instalación. Si usabas una versión de prueba, esta primera descarga
+   manual cambia al canal estable, sin código ni cuenta de GitHub.
    Busca archivos .bat en todos los niveles de C:\Foundry\servers.
 3. En C:\Foundry\servers\Jugador\D&D5e\App\inicio.bat el nombre es D&D5e.
    Se muestra la ruta junto a cada instancia para distinguir las que
@@ -24,4 +24,7 @@ GESTOR DE SERVIDORES FOUNDRY 2.1 — Windows x64
 La X oculta la ventana y deja un solo icono junto al reloj. Clic para
 volver; clic derecho para salir cuando todos estén detenidos.
 Preferencias: %APPDATA%\FoundryManager\perfil.json. El ejecutable es
-portátil, compilado para Windows x64, sin firma y con código fuente incluido.
+portátil, compilado para Windows x64 y sin firma. El código está en GitHub.
+
+Buscar actualización descarga desde GitHub público, comprueba los datos
+publicados y solicita permiso antes de sustituir el ejecutable.
