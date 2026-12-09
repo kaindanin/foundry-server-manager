@@ -16,7 +16,10 @@ import (
 
 const defaultRoot = `C:\Foundry\servers`
 
-type settings struct{ Root string }
+type settings struct {
+	Root      string
+	AutoStart map[string]bool `json:"autoStart,omitempty"`
+}
 
 func readSettings(path string) (settings, error) {
 	s := settings{Root: defaultRoot}
@@ -28,6 +31,18 @@ func readSettings(path string) (settings, error) {
 		return s, e
 	}
 	e = json.Unmarshal(b, &s)
+	if e != nil {
+		// A corrupt profile must not start anything, even if part of it parsed.
+		s.AutoStart = nil
+	} else if s.AutoStart != nil {
+		valid := make(map[string]bool)
+		for k, enabled := range s.AutoStart {
+			if enabled && filepath.IsAbs(k) && strings.EqualFold(filepath.Ext(k), ".bat") {
+				valid[key(k)] = true
+			}
+		}
+		s.AutoStart = valid
+	}
 	if s.Root == "" {
 		s.Root = defaultRoot
 	}

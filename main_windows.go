@@ -88,6 +88,7 @@ const className = "FoundryManager.Alvaro.1"
 const wmTray = 0x8001
 const wmShow = 0x8002
 const wmExit = 0x8003
+const wmStartupWarning = 0x8004
 
 var inst, icon, taskbarCreated uintptr
 var app *manager
@@ -151,6 +152,9 @@ func wndProc(h, m, a, b uintptr) uintptr {
 			return 0
 		case wmExit:
 			app.exit()
+			return 0
+		case wmStartupWarning:
+			app.showStartupWarnings()
 			return 0
 		case wmTray:
 			switch b {

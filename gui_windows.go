@@ -20,11 +20,12 @@ const (
 	idRename
 	idAlias
 	idUpdate
+	idAutoStart
 )
 
 type manager struct {
-	updateAuth chan error
-	updateBtn uintptr
+	updateAuth                                                                                                       chan error
+	updateBtn                                                                                                        uintptr
 	hwnd, where, global, list, refreshBtn, rootBtn, detail, startBtn, stopBtn, renameBtn, alias, terminal, termLabel uintptr
 	title, subtitle, listTitle, infoTitle, fileLabel, displayName, statusLine, footer                                uintptr
 	scans                                                                                                            chan scan
@@ -37,12 +38,19 @@ type manager struct {
 	added                                                                                                            bool
 	runs                                                                                                             map[string]*run
 	exitNotes                                                                                                        map[string]string
+	autoBtn                                                                                                          uintptr
+	startup                                                                                                          startupQueue
+	startupPlanned, startupWarningPosted, closing                                                                    bool
+	startupWarnings                                                                                                  []string
 	refreshing                                                                                                       bool
 }
 
+// The default is unchanged. An isolated preview can choose a separate profile at build time.
+var profileDirectory = "FoundryManager"
+
 func newManager() *manager {
 	dir, _ := os.UserConfigDir()
-	path := filepath.Join(dir, "FoundryManager", "perfil.json")
+	path := filepath.Join(dir, profileDirectory, "perfil.json")
 	c, e := readSettings(path)
 	m := &manager{config: c, configPath: path, runs: map[string]*run{}, exitNotes: map[string]string{}, scans: make(chan scan, 1)}
 	if e != nil {
@@ -101,6 +109,7 @@ func (m *manager) init() {
 	m.detail = m.control("STATIC", "", 0, 0x8080, 0)
 	m.startBtn = m.control("BUTTON", "Iniciar", idStart, 0x10000|0xb, 0)
 	m.stopBtn = m.control("BUTTON", "Detener", idStop, 0x10000|0xb, 0)
+	m.autoBtn = m.control("BUTTON", "Arranque automático: no", idAutoStart, 0x10000|0xb, 0)
 	m.fileLabel = m.control("STATIC", "NOMBRE DE LA CARPETA", 0, 0, 0)
 	m.alias = m.control("EDIT", "", idAlias, 0x10000|0x80, 0x200)
 	send.Call(m.alias, 0xc5, 255, 0)
@@ -130,8 +139,8 @@ func (m *manager) layout() {
 	right := ww - 3*pad - left
 	x := 2*pad + left
 	panel := hh * 39 / 100
-	if panel < 216 {
-		panel = 216
+	if panel < 263 {
+		panel = 263
 	}
 	if panel > 320 {
 		panel = 320
@@ -152,9 +161,10 @@ func (m *manager) layout() {
 	place(m.detail, x+16, y+96, right-32, 20)
 	place(m.startBtn, x+16, y+124, 104, 34)
 	place(m.stopBtn, x+130, y+124, 104, 34)
-	place(m.fileLabel, x+16, y+168, right-32, 18)
-	place(m.alias, x+16, y+189, right-133, 27)
-	place(m.renameBtn, x+right-108, y+186, 92, 32)
+	place(m.autoBtn, x+16, y+165, right-32, 32)
+	place(m.fileLabel, x+16, y+207, right-32, 18)
+	place(m.alias, x+16, y+228, right-133, 27)
+	place(m.renameBtn, x+right-108, y+225, 92, 32)
 	place(m.termLabel, pad, termY-25, ww-44, 20)
 	place(m.terminal, pad, termY, ww-44, hh-termY-36)
 	place(m.footer, pad, hh-26, ww-208, 18)
@@ -175,7 +185,16 @@ func (m *manager) state(a *instance) string {
 		if !r.stopping.IsZero() {
 			return "DETENIENDO"
 		}
+		if m.startup[a.id()] != nil {
+			return "ARRANCANDO"
+		}
 		return "EN MARCHA"
+	}
+	if m.startup[a.id()] != nil {
+		return "PENDIENTE"
+	}
+	if strings.HasPrefix(m.exitNotes[a.id()], "FALLO DE ARRANQUE AUTOMÁTICO:") {
+		return "ERROR"
 	}
 	return "NO INICIADO"
 }
@@ -250,6 +269,13 @@ func (m *manager) applyScan(result scan) {
 		}
 	}
 	m.instances = rows
+	m.planStartup(result)
+	for k, a := range m.startup {
+		if !seen[k] && m.runs[k] == nil {
+			delete(m.startup, k)
+			m.startupWarnings = append(m.startupWarnings, m.name(&a.server)+": el .bat dejó de aparecer en el escaneo")
+		}
+	}
 	if m.current() == nil {
 		m.selected = ""
 		if len(rows) > 0 {
@@ -270,7 +296,8 @@ func (m *manager) details(reset bool) {
 		callText(m.statusLine, "")
 		callText(m.detail, "")
 		callText(m.alias, "")
-		for _, h := range []uintptr{m.startBtn, m.stopBtn, m.alias, m.renameBtn} {
+		callText(m.autoBtn, "Arranque automático: no")
+		for _, h := range []uintptr{m.startBtn, m.stopBtn, m.alias, m.renameBtn, m.autoBtn} {
 			enable.Call(h, 0)
 		}
 		return
@@ -287,14 +314,24 @@ func (m *manager) details(reset bool) {
 	if note := m.exitNotes[k]; note != "" && r == nil {
 		status = note
 	}
+	if t := m.startup[k]; t != nil && t.active {
+		status = fmt.Sprintf("Arrancando automáticamente (%d/%d)…", t.attempts, maxStartupAttempts)
+	}
 	callText(m.statusLine, status)
+	auto := "No"
+	if m.config.AutoStart[k] {
+		auto = "Sí"
+	}
+	callText(m.autoBtn, "Arranque automático: "+auto)
+	u("InvalidateRect").Call(m.autoBtn, 0, 1)
+	enable.Call(m.autoBtn, flag(!m.scanning))
 	if reset {
 		callText(m.alias, m.name(a))
 	}
-	enable.Call(m.startBtn, flag(r == nil && !m.scanning))
+	enable.Call(m.startBtn, flag(r == nil && m.startup[k] == nil && !m.scanning))
 	enable.Call(m.stopBtn, flag(r != nil && r.stopping.IsZero()))
 	folder, canRename := a.serverDir(m.config.Root)
-	canRename = canRename && r == nil && !m.scanning && !m.runningBelow(folder)
+	canRename = canRename && r == nil && !m.scanning && !m.busyBelow(folder)
 	enable.Call(m.alias, flag(canRename))
 	enable.Call(m.renameBtn, flag(canRename))
 	if r == nil {
@@ -344,25 +381,10 @@ func (m *manager) tick() {
 		m.applyScan(result)
 	default:
 	}
-	changed := false
-	for k, r := range m.runs {
-		n, e := r.active()
-		if e == nil && n == 0 {
-			note := "Detenido"
-			select {
-			case err := <-r.done:
-				if err != nil && r.stopping.IsZero() {
-					note = "Finalizó con error: " + err.Error()
-				}
-			default:
-				continue // pipes may still drain on the tick after the process ends
-			}
-			m.exitNotes[k] = note
-			closeRun(r)
-			delete(m.runs, k)
-			changed = true
-		}
-	}
+	now := time.Now()
+	changed := m.collectRuns(now)
+	changed = m.launchStartup(now) || changed
+	m.signalStartupWarnings()
 	if changed {
 		m.redrawList()
 		m.details(false)
@@ -400,8 +422,30 @@ func (m *manager) command(id, notification int) {
 	}
 	k := a.id()
 	switch id {
+	case idAutoStart:
+		if m.scanning {
+			return
+		}
+		old := m.config.AutoStart[k]
+		if !old && message(m.hwnd, "¿Arrancar automáticamente "+m.name(a)+" al abrir el gestor?\n\nActívalo solo si otra tarea o programa no arranca esta instancia por separado.", 0x24|0x100) != 6 {
+			return
+		}
+		m.config.autoStart(k, !old)
+		if e := m.save(); e != nil {
+			m.config.autoStart(k, old)
+			message(m.hwnd, "No se pudo guardar el arranque automático: "+e.Error(), 0x30)
+			return
+		}
+		if old {
+			delete(m.startup, k)
+			if m.runs[k] == nil {
+				delete(m.exitNotes, k)
+			}
+		}
+		m.redrawList()
+		m.details(false)
 	case idStart:
-		if m.runs[k] != nil || m.scanning {
+		if m.runs[k] != nil || m.startup[k] != nil || m.scanning {
 			return
 		}
 		if message(m.hwnd, "Iniciar "+m.name(a)+" con "+a.chosen+"?\n\nSi ya está en marcha fuera del gestor, cancela para no duplicarlo.", 0x24|0x100) != 6 {
@@ -428,6 +472,7 @@ func (m *manager) command(id, notification int) {
 				message(m.hwnd, "No se pudo detener: "+e.Error(), 0x10)
 				return
 			}
+			delete(m.startup, k) // An explicit stop cancels pending automatic retries.
 			r.stopping = time.Now()
 			m.redrawList()
 			m.details(false)
@@ -435,7 +480,7 @@ func (m *manager) command(id, notification int) {
 		}
 	case idRename:
 		folder, ok := a.serverDir(m.config.Root)
-		if !ok || m.runs[k] != nil || m.scanning || m.runningBelow(folder) {
+		if !ok || m.runs[k] != nil || m.scanning || m.busyBelow(folder) {
 			return
 		}
 		n, e := newFolderName(get(m.alias))
@@ -452,7 +497,7 @@ func (m *manager) command(id, notification int) {
 		if message(m.hwnd, "¿Renombrar la carpeta?\n"+folderRel+"  →  "+destRel+"\n\nComprueba que no esté en marcha fuera del gestor. Cambiarán las rutas de sus archivos; los accesos directos y rutas absolutas anteriores pueden dejar de funcionar.", 0x24|0x100) != 6 {
 			return
 		}
-		if m.runningBelow(folder) {
+		if m.busyBelow(folder) {
 			return
 		}
 		updated := relocate(*a, folder, dest)
@@ -466,16 +511,21 @@ func (m *manager) command(id, notification int) {
 				m.instances[i] = relocate(t, folder, dest)
 			}
 		}
+		if m.config.relocateAutoStart(folder, dest) {
+			if e = m.save(); e != nil {
+				message(m.hwnd, "Se renombró la carpeta, pero no se pudo guardar la nueva ruta del arranque automático: "+e.Error(), 0x30)
+			}
+		}
 		m.selected = updated.id()
 		m.refresh()
 	}
 }
-func (m *manager) runningBelow(folder string) bool {
+func (m *manager) busyBelow(folder string) bool {
 	if folder == "" {
 		return false
 	}
 	for _, a := range m.instances {
-		if m.runs[a.id()] != nil && within(folder, a.path) {
+		if (m.runs[a.id()] != nil || m.startup[a.id()] != nil) && within(folder, a.path) {
 			return true
 		}
 	}
@@ -485,8 +535,8 @@ func (m *manager) changeFolder() {
 	if m.scanning {
 		return
 	}
-	if len(m.runs) > 0 {
-		message(m.hwnd, "Detén los servidores gestionados antes de cambiar de carpeta.", 0x30)
+	if len(m.runs) > 0 || len(m.startup) > 0 {
+		message(m.hwnd, "Detén los servidores gestionados y espera a que termine el arranque automático antes de cambiar de carpeta.", 0x30)
 		return
 	}
 	// SHBrowseForFolder is present on supported Windows; no registry changes.
@@ -561,8 +611,10 @@ func (m *manager) trayMenu() {
 	}
 }
 func (m *manager) exit() {
+	m.closing = true
 	m.tick()
 	if len(m.runs) > 0 {
+		m.closing = false
 		m.restore()
 		message(m.hwnd, "Detén primero los servidores desde el gestor. Si solo quieres ocultar la ventana, usa la X.", 0x40)
 		return

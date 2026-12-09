@@ -79,8 +79,8 @@ func (m *manager) bg(dc uintptr) {
 	fill(dc, ui.rule, rect{0, 79, r.R, 80})
 	left := (r.R - 66) * 48 / 100
 	panel := r.B * 39 / 100
-	if panel < 216 {
-		panel = 216
+	if panel < 263 {
+		panel = 263
 	}
 	if panel > 320 {
 		panel = 320
@@ -159,6 +159,9 @@ func (m *manager) draw(d *drawn) bool {
 				fg = yellow
 			}
 		}
+		if m.startup[a.id()] != nil || m.state(&a) == "ERROR" {
+			fg = yellow
+		}
 		drawLabel(d.DC, ui.label, fg, rect{r.R - 100, r.T + 4, r.R - 12, r.T + 26}, m.state(&a), 0x20|4|2)
 		p := a.path
 		if rel, e := filepath.Rel(m.config.Root, p); e == nil {
@@ -166,6 +169,9 @@ func (m *manager) draw(d *drawn) bool {
 			if p == "." {
 				p = "Carpeta raíz"
 			}
+		}
+		if m.config.AutoStart[a.id()] {
+			p = "AUTO  ·  " + p
 		}
 		drawLabel(d.DC, ui.label, muted, rect{r.L + 14, r.T + 26, r.R - 12, r.B - 3}, p, 0x20|4)
 		if d.State&0x10 != 0 {
@@ -175,6 +181,9 @@ func (m *manager) draw(d *drawn) bool {
 	}
 	if d.CtlType != 4 {
 		return false
+	}
+	if d.CtlID == idAutoStart {
+		return m.drawAutoStart(d)
 	}
 	b, fg := ui.neutral, ink
 	if d.CtlID == idStart {
@@ -197,6 +206,41 @@ func (m *manager) draw(d *drawn) bool {
 	if d.State&0x10 != 0 {
 		q := rect{r.L + 3, r.T + 3, r.R - 3, r.B - 3}
 		u("DrawFocusRect").Call(d.DC, uintptr(unsafe.Pointer(&q)))
+	}
+	return true
+}
+
+func rounded(dc, b uintptr, r rect, diameter int32) {
+	selectObject := gdi.NewProc("SelectObject")
+	oldBrush, _, _ := selectObject.Call(dc, b)
+	nullPen, _, _ := gdi.NewProc("GetStockObject").Call(8)
+	oldPen, _, _ := selectObject.Call(dc, nullPen)
+	gdi.NewProc("RoundRect").Call(dc, uintptr(r.L), uintptr(r.T), uintptr(r.R), uintptr(r.B), uintptr(diameter), uintptr(diameter))
+	selectObject.Call(dc, oldPen)
+	selectObject.Call(dc, oldBrush)
+}
+
+func (m *manager) drawAutoStart(d *drawn) bool {
+	r := d.R
+	fill(d.DC, ui.panel, r)
+	on := m.config.AutoStart[m.selected]
+	track, thumb, fg := ui.neutral, ui.stripe, ink
+	if on {
+		track, thumb = ui.blue, ui.header
+	}
+	if d.State&4 != 0 {
+		track, fg = ui.disabled, muted
+	}
+	center := (r.T + r.B) / 2
+	x := r.L + 5
+	rounded(d.DC, track, rect{x, center - 9, x + 36, center + 9}, 18)
+	if on {
+		x += 18
+	}
+	rounded(d.DC, thumb, rect{x + 3, center - 6, x + 15, center + 6}, 12)
+	drawLabel(d.DC, ui.body, fg, rect{r.L + 51, r.T, r.R - 3, r.B}, get(d.Hwnd), 0x20|4)
+	if d.State&0x10 != 0 {
+		u("DrawFocusRect").Call(d.DC, uintptr(unsafe.Pointer(&r)))
 	}
 	return true
 }

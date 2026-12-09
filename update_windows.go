@@ -171,7 +171,7 @@ func init() {
 }
 
 func (m *manager) openUpdates() {
-	if len(m.runs)!=0 { message(m.hwnd,"Detén primero los servidores gestionados.",0x40); return }
+	if len(m.runs)!=0 || len(m.startup)!=0 || !m.startupPlanned { message(m.hwnd,"Detén los servidores y espera a que termine el escaneo o el arranque automático.",0x40); return }
 	if m.updateAuth != nil {
 		message(m.hwnd, "Completa la autorización en el navegador.", 0x40)
 		return
@@ -197,7 +197,7 @@ func (m *manager) openUpdates() {
 	if err!=nil { message(m.hwnd,err.Error(),0x10); return }
 	if !available { message(m.hwnd,"Ya tienes la versión más reciente de este canal.",0x40); return }
 	if message(m.hwnd,fmt.Sprintf("Versión instalada: %s. Disponible: %s.\n\nConfirma que también has detenido los servidores iniciados fuera del gestor. ¿Descargar, verificar y reiniciar ahora?",buildVersion,r.Tag),0x124)!=6 { return }
-	if len(m.runs)!=0 { return }
+	if len(m.runs)!=0 || len(m.startup)!=0 { return }
 	target,err := os.Executable()
 	if err!=nil { message(m.hwnd,err.Error(),0x10); return }
 	download,stop := context.WithTimeout(context.Background(),2*time.Minute)

@@ -21,3 +21,20 @@ go build -trimpath -ldflags "-H windowsgui -s -w" -o Gestor-Foundry.exe .
 ```
 
 Ejecuta estos comandos en Windows x64. La versión 2.1 se ha compilado para Windows; falta confirmar con el usuario el cierre y la ausencia de terminal adicional en su máquina. Si un BAT lanza otra ventana explícitamente, el gestor no impide que se abra.
+
+## Arranque automático por servidor
+
+Selecciona una instancia y activa **Arranque automático**. El gestor guarda la
+marca en su perfil de Windows. Al abrir el gestor, tras el primer escaneo, solo
+inicia las instancias marcadas. Cambiar la marca no inicia ni detiene la instancia
+en ese momento, ni hace que el gestor se inicie con Windows.
+
+Si el proceso no puede lanzarse o termina durante los primeros 10 segundos, el
+gestor reintenta a los 2 y 5 segundos (3 intentos en total). Si sigue fallando,
+muestra qué instancia falló y su último error. Las demás pueden arrancar con
+normalidad. Detener o desmarcar una instancia cancela sus reintentos. El gestor
+no reinicia una instancia que se cae después de superar la ventana de arranque.
+
+La comprobación se basa en los procesos de la instancia, no en la disponibilidad
+de su web. No actives la opción para servidores que ya arranquen por fuera del
+gestor, por ejemplo por el Programador de tareas de Windows.
